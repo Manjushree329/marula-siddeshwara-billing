@@ -204,9 +204,6 @@ function App() {
   const [invoiceDate, setInvoiceDate] = useState(today)
   const [rangeStart, setRangeStart] = useState(today)
   const [rangeEnd, setRangeEnd] = useState(today)
-  const [showProductForm, setShowProductForm] = useState(false)
-  const [newProductName, setNewProductName] = useState('')
-  const [newProductUnit, setNewProductUnit] = useState('Nos.')
   const importInput = useRef(null)
   const noticeTimer = useRef(null)
 
@@ -275,7 +272,9 @@ function App() {
       createdAt: existing?.createdAt || new Date().toISOString(),
     }
     const nextEntries = editingId ? entries.map((entry) => entry.id === editingId ? record : entry) : [...entries, record]
-    if (!persist(nextEntries)) return
+    const productAlreadySaved = products.some((product) => product.name.toLocaleLowerCase() === cleanProduct.toLocaleLowerCase())
+    const nextProducts = isOther && !productAlreadySaved ? [...products, { name: cleanProduct, unit: resolvedUnit }] : products
+    if (!persist(nextEntries, nextProducts)) return
     announce('success', editingId ? 'Entry updated.' : `${cleanProduct} entry saved.`)
     clearEntryForm()
   }
@@ -298,20 +297,6 @@ function App() {
     const nextEntries = entries.filter((item) => item.id !== entry.id)
     if (persist(nextEntries)) announce('success', 'Entry deleted.')
     if (editingId === entry.id) clearEntryForm()
-  }
-
-  function addProduct() {
-    const cleanName = newProductName.trim()
-    if (!cleanName) return announce('error', 'Enter a product name.')
-    if (products.some((product) => product.name.toLowerCase() === cleanName.toLowerCase())) return announce('error', 'That product is already in the list.')
-    const nextProducts = [...products, { name: cleanName, unit: newProductUnit }]
-    if (!persist(entries, nextProducts)) return
-    setProductChoice(cleanName)
-    setUnit(newProductUnit)
-    setCustomUnit('')
-    setShowProductForm(false)
-    setNewProductName('')
-    announce('success', `${cleanName} added to products.`)
   }
 
   function downloadBackup() {
@@ -378,9 +363,9 @@ function App() {
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
     const pageWidth = doc.internal.pageSize.getWidth()
     const pageHeight = doc.internal.pageSize.getHeight()
-    doc.setFillColor(239, 247, 244)
+    doc.setFillColor(239, 246, 255)
     doc.rect(0, 0, pageWidth, 49, 'F')
-    doc.setFillColor(15, 118, 110)
+    doc.setFillColor(44, 100, 177)
     doc.roundedRect(14, 12, 12, 12, 2, 2, 'F')
     doc.setTextColor(255, 255, 255)
     doc.setFont('helvetica', 'bold')
@@ -415,17 +400,17 @@ function App() {
       body: tableRows,
       theme: 'grid',
       margin: { left: 12, right: 12, bottom: 20 },
-      styles: { font: 'helvetica', fontSize: 9.5, cellPadding: 4, lineColor: [203, 224, 218], lineWidth: 0.25, textColor: [35, 55, 77], overflow: 'linebreak', valign: 'top' },
-      headStyles: { fillColor: [24, 88, 82], textColor: [255, 255, 255], fontStyle: 'bold', lineColor: [24, 88, 82], minCellHeight: 11, valign: 'middle' },
-      alternateRowStyles: { fillColor: [240, 248, 246] },
+      styles: { font: 'helvetica', fontSize: 9.5, cellPadding: 4, lineColor: [208, 223, 242], lineWidth: 0.25, textColor: [35, 55, 77], overflow: 'linebreak', valign: 'top' },
+      headStyles: { fillColor: [35, 79, 142], textColor: [255, 255, 255], fontStyle: 'bold', lineColor: [35, 79, 142], minCellHeight: 11, valign: 'middle' },
+      alternateRowStyles: { fillColor: [241, 247, 255] },
       columnStyles: {
         0: { cellWidth: 28, fontStyle: 'bold', fontSize: 8.5 },
         1: { cellWidth: 68, fontStyle: 'bold' },
         2: { cellWidth: 54 },
-        3: { cellWidth: 36, halign: 'right', fontStyle: 'bold', textColor: [24, 88, 82] },
+        3: { cellWidth: 36, halign: 'right', fontStyle: 'bold', textColor: [35, 79, 142] },
       },
       didDrawPage: () => {
-        doc.setDrawColor(210, 228, 222)
+        doc.setDrawColor(215, 226, 239)
         doc.line(14, pageHeight - 12, pageWidth - 14, pageHeight - 12)
         doc.setFont('helvetica', 'normal')
         doc.setFontSize(8)
@@ -437,7 +422,7 @@ function App() {
     const summaryY = doc.lastAutoTable.finalY + 10
     if (summaryY > pageHeight - 27) {
       doc.addPage()
-      doc.setDrawColor(210, 228, 222)
+      doc.setDrawColor(215, 226, 239)
       doc.line(14, pageHeight - 12, pageWidth - 14, pageHeight - 12)
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(8)
@@ -446,9 +431,9 @@ function App() {
       doc.text(`Page ${doc.internal.getNumberOfPages()}`, pageWidth - 14, pageHeight - 7, { align: 'right' })
     }
     const boxY = summaryY > pageHeight - 27 ? 18 : summaryY
-    doc.setFillColor(228, 242, 237)
+    doc.setFillColor(230, 240, 252)
     doc.roundedRect(14, boxY, pageWidth - 28, 17, 2.5, 2.5, 'F')
-    doc.setTextColor(24, 88, 74)
+    doc.setTextColor(35, 79, 142)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(10)
     doc.text(`Dates with sales: ${dailySummaries.length}`, 20, boxY + 10.5)
@@ -483,20 +468,12 @@ function App() {
             <Field label="Date" hint="Choose the day this sale belongs to.">
               <input type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} className="input-control" required />
             </Field>
-            <div className="grid gap-4 sm:grid-cols-[1.3fr_0.7fr]">
-              <Field label="Product">
-                <select value={productChoice} onChange={(event) => handleProductChange(event.target.value)} className="input-control">
-                  {products.filter((product) => product.name !== 'Other').map((product) => <option key={product.name} value={product.name}>{product.name}</option>)}
-                  <option value="Other">Other</option>
-                </select>
-              </Field>
-              <div className="flex items-end"><button type="button" className="secondary-button w-full" onClick={() => setShowProductForm((show) => !show)}><Icon name={showProductForm ? 'close' : 'plus'} className="h-4 w-4" />Add product</button></div>
-            </div>
-            {showProductForm && <div className="grid gap-3 rounded-xl border border-brand-100 bg-brand-50/60 p-3 sm:grid-cols-[1.2fr_0.8fr_auto] sm:items-end">
-              <Field label="New product"><input autoFocus value={newProductName} onChange={(event) => setNewProductName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addProduct() } }} className="input-control" placeholder="e.g. Soap" maxLength={60} /></Field>
-              <Field label="Default unit"><select value={newProductUnit} onChange={(event) => setNewProductUnit(event.target.value)} className="input-control">{UNITS.map((item) => <option key={item}>{item}</option>)}</select></Field>
-              <button className="primary-button px-4" type="button" onClick={addProduct}>Add</button>
-            </div>}
+            <Field label="Product">
+              <select value={productChoice} onChange={(event) => handleProductChange(event.target.value)} className="input-control">
+                {products.filter((product) => product.name !== 'Other').map((product) => <option key={product.name} value={product.name}>{product.name}</option>)}
+                <option value="Other">Other</option>
+              </select>
+            </Field>
             {isOther && <Field label="Product name"><input value={otherName} onChange={(event) => setOtherName(event.target.value)} className="input-control" placeholder="Type product name" maxLength={60} required /></Field>}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Quantity" hint="You can enter decimals, for example 2.5.">

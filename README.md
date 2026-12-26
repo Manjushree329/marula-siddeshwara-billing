@@ -5,7 +5,7 @@ A lightweight billing app for recording daily shop sales and creating date-wise 
 ## Features
 
 - Date-based sales entries with editable product, quantity, unit, and amount.
-- Product defaults plus custom products and configurable units.
+- Product defaults, configurable units, and custom names entered through **Other** (remembered in the product list after saving).
 - Daily totals and a selected-date sales table.
 - Single-day and date-range PDF invoices with one row per date. Products and quantities are listed together for that day, repeated product/unit entries are combined within the day, and the daily sales total is shown. Date-range invoices keep each day separate. PDF amounts are labeled in INR.
 - Local browser storage and JSON backup import/export.
@@ -43,4 +43,4 @@ Billing entries are stored in this browser's localStorage. GitHub Pages only ser
 
 - Amounts are entered per transaction; the app does not assume product prices.
 - Invoices combine identical product and unit entries only within the same date. Different units remain separate.
-- The PDF uses a teal table header and alternating pale-mint rows for printing and readability.
+- The PDF uses a deep-blue table header and alternating pale-blue rows for printing and readability.
