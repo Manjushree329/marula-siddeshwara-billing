@@ -1,13 +1,13 @@
 # Marula Siddeshwara Shop – Billing Management
 
-A lightweight billing app for recording daily shop sales and creating grouped PDF invoices. It runs entirely in the browser; no backend or account is required.
+A lightweight billing app for recording daily shop sales and creating date-wise PDF invoices. It runs entirely in the browser; no backend or account is required.
 
 ## Features
 
 - Date-based sales entries with editable product, quantity, unit, and amount.
 - Product defaults plus custom products and configurable units.
 - Daily totals and a selected-date sales table.
-- Single-day and date-range PDF invoices. Identical product and unit pairs are grouped across the whole selected period, and each grouped row includes the dates contributing to its totals. PDF amounts are labeled in INR.
+- Single-day and date-range PDF invoices with one row per date. Products and quantities are listed together for that day, repeated product/unit entries are combined within the day, and the daily sales total is shown. Date-range invoices keep each day separate. PDF amounts are labeled in INR.
 - Local browser storage and JSON backup import/export.
 - Responsive layout for phones, tablets, and desktops.
 
@@ -42,5 +42,5 @@ Billing entries are stored in this browser's localStorage. GitHub Pages only ser
 ## Notes
 
 - Amounts are entered per transaction; the app does not assume product prices.
-- Invoices group rows by product name and unit. Different units remain separate.
-- The PDF uses a blue table header and alternating pale-blue rows for printing and readability.
+- Invoices combine identical product and unit entries only within the same date. Different units remain separate.
+- The PDF uses a teal table header and alternating pale-mint rows for printing and readability.

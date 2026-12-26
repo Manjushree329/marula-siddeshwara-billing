@@ -138,18 +138,39 @@ function groupEntries(entries) {
     const existing = groups.get(key)
     if (existing) {
       existing.quantity += Number(entry.quantity)
-      existing.amount += Number(entry.amount)
-      existing.dates.add(entry.date)
     } else {
-      groups.set(key, { product, unit, quantity: Number(entry.quantity), amount: Number(entry.amount), dates: new Set([entry.date]) })
+      groups.set(key, { product, unit, quantity: Number(entry.quantity) })
     }
   }
   return [...groups.values()].map((group) => ({
     ...group,
     quantity: Number(group.quantity.toFixed(3)),
-    amount: Number(group.amount.toFixed(2)),
-    dates: [...group.dates].sort(),
-  })).sort((a, b) => a.product.localeCompare(b.product))
+  }))
+}
+
+function buildDailySummaries(entries) {
+  const byDate = new Map()
+  for (const entry of entries) {
+    const dayEntries = byDate.get(entry.date) || []
+    dayEntries.push(entry)
+    byDate.set(entry.date, dayEntries)
+  }
+
+  return [...byDate.entries()].sort(([dateA], [dateB]) => dateA.localeCompare(dateB)).map(([date, dayEntries]) => {
+    const groups = groupEntries(dayEntries)
+    const productCounts = new Map()
+    for (const group of groups) {
+      const key = group.product.toLocaleLowerCase()
+      productCounts.set(key, (productCounts.get(key) || 0) + 1)
+    }
+    return {
+      date,
+      groups,
+      products: groups.map((group) => productCounts.get(group.product.toLocaleLowerCase()) > 1 ? `${group.product} (${group.unit})` : group.product).join('\n'),
+      quantities: groups.map((group) => `${String(Number(group.quantity.toFixed(3)))} ${group.unit}`).join('\n'),
+      amount: sumAmount(dayEntries),
+    }
+  })
 }
 
 function formatTime(entry) {
@@ -353,20 +374,20 @@ function App() {
     } catch {
       return announce('error', 'PDF tools could not be loaded. Check your connection and try again.')
     }
-    const groups = groupEntries(periodEntries)
-    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
+    const dailySummaries = buildDailySummaries(periodEntries)
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
     const pageWidth = doc.internal.pageSize.getWidth()
     const pageHeight = doc.internal.pageSize.getHeight()
-    doc.setFillColor(239, 246, 255)
-    doc.rect(0, 0, pageWidth, 45, 'F')
-    doc.setFillColor(44, 100, 177)
+    doc.setFillColor(239, 247, 244)
+    doc.rect(0, 0, pageWidth, 49, 'F')
+    doc.setFillColor(15, 118, 110)
     doc.roundedRect(14, 12, 12, 12, 2, 2, 'F')
     doc.setTextColor(255, 255, 255)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(13)
     doc.text('M', 20, 20.2, { align: 'center' })
     doc.setTextColor(23, 50, 77)
-    doc.setFontSize(19)
+    doc.setFontSize(18)
     doc.text('MARULA SIDDESHWARA SHOP', 32, 18)
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(10)
@@ -374,41 +395,37 @@ function App() {
     doc.text('Daily Sales Invoice', 32, 25)
     doc.setFont('helvetica', 'bold')
     doc.setTextColor(23, 50, 77)
-    doc.text('Invoice period', 14, 37)
+    doc.text('Invoice period', 14, 40)
     doc.setFont('helvetica', 'normal')
-    doc.text(periodLabel, 43, 37)
+    doc.text(periodLabel, 43, 40)
     doc.setFont('helvetica', 'bold')
-    doc.text('Generated', pageWidth - 67, 37)
+    doc.text('Generated', pageWidth - 61, 40)
     doc.setFont('helvetica', 'normal')
-    doc.text(formatDateForPdf(localDate()), pageWidth - 14, 37, { align: 'right' })
+    doc.text(formatDateForPdf(localDate()), pageWidth - 14, 40, { align: 'right' })
 
-    const tableRows = groups.map((group, index) => [
-      group.dates.map(formatDateForPdf).join(', '),
-      String(index + 1),
-      group.product,
-      String(group.quantity),
-      group.unit,
-      formatAmountForPdf(group.amount),
+    const tableRows = dailySummaries.map((day) => [
+      formatDateForPdf(day.date),
+      day.products,
+      day.quantities,
+      formatAmountForPdf(day.amount),
     ])
     autoTable(doc, {
-      startY: 51,
-      head: [['Date(s)', 'Sl. No.', 'Product Name', 'Total Quantity', 'Unit', 'Amount (INR)']],
+      startY: 56,
+      head: [['Date', 'Products sold', 'Quantity and unit', 'Daily total (INR)']],
       body: tableRows,
       theme: 'grid',
-      margin: { left: 14, right: 14, bottom: 20 },
-      styles: { font: 'helvetica', fontSize: 9, cellPadding: 3.5, lineColor: [209, 223, 239], lineWidth: 0.25, textColor: [35, 55, 77], overflow: 'linebreak', valign: 'middle' },
-      headStyles: { fillColor: [44, 100, 177], textColor: [255, 255, 255], fontStyle: 'bold', lineColor: [44, 100, 177], minCellHeight: 10 },
-      alternateRowStyles: { fillColor: [241, 247, 253] },
+      margin: { left: 12, right: 12, bottom: 20 },
+      styles: { font: 'helvetica', fontSize: 9.5, cellPadding: 4, lineColor: [203, 224, 218], lineWidth: 0.25, textColor: [35, 55, 77], overflow: 'linebreak', valign: 'top' },
+      headStyles: { fillColor: [24, 88, 82], textColor: [255, 255, 255], fontStyle: 'bold', lineColor: [24, 88, 82], minCellHeight: 11, valign: 'middle' },
+      alternateRowStyles: { fillColor: [240, 248, 246] },
       columnStyles: {
-        0: { cellWidth: 58, fontSize: 8 },
-        1: { cellWidth: 18, halign: 'center' },
-        2: { cellWidth: 63, fontStyle: 'bold' },
-        3: { cellWidth: 34, halign: 'right' },
-        4: { cellWidth: 26, halign: 'center' },
-        5: { cellWidth: 40, halign: 'right', fontStyle: 'bold' },
+        0: { cellWidth: 28, fontStyle: 'bold', fontSize: 8.5 },
+        1: { cellWidth: 68, fontStyle: 'bold' },
+        2: { cellWidth: 54 },
+        3: { cellWidth: 36, halign: 'right', fontStyle: 'bold', textColor: [24, 88, 82] },
       },
       didDrawPage: () => {
-        doc.setDrawColor(215, 226, 239)
+        doc.setDrawColor(210, 228, 222)
         doc.line(14, pageHeight - 12, pageWidth - 14, pageHeight - 12)
         doc.setFont('helvetica', 'normal')
         doc.setFontSize(8)
@@ -420,7 +437,7 @@ function App() {
     const summaryY = doc.lastAutoTable.finalY + 10
     if (summaryY > pageHeight - 27) {
       doc.addPage()
-      doc.setDrawColor(215, 226, 239)
+      doc.setDrawColor(210, 228, 222)
       doc.line(14, pageHeight - 12, pageWidth - 14, pageHeight - 12)
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(8)
@@ -429,12 +446,12 @@ function App() {
       doc.text(`Page ${doc.internal.getNumberOfPages()}`, pageWidth - 14, pageHeight - 7, { align: 'right' })
     }
     const boxY = summaryY > pageHeight - 27 ? 18 : summaryY
-    doc.setFillColor(230, 240, 252)
+    doc.setFillColor(228, 242, 237)
     doc.roundedRect(14, boxY, pageWidth - 28, 17, 2.5, 2.5, 'F')
-    doc.setTextColor(35, 79, 142)
+    doc.setTextColor(24, 88, 74)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(10)
-    doc.text(`Total products: ${groups.length}`, 20, boxY + 10.5)
+    doc.text(`Dates with sales: ${dailySummaries.length}`, 20, boxY + 10.5)
     doc.setFontSize(12)
     doc.text(`Grand Total: ${formatAmountForPdf(sumAmount(periodEntries))}`, pageWidth - 20, boxY + 10.5, { align: 'right' })
     doc.save(`Marula_Siddeshwara_Invoice_${filenamePeriod}.pdf`)
@@ -500,13 +517,13 @@ function App() {
         </Card>
 
         <Card className="p-4 sm:p-6">
-          <SectionHeading eyebrow="Export sales" title="Download invoice" description="Create a clean, grouped PDF summary with a date column." icon="download" />
+          <SectionHeading eyebrow="Export sales" title="Download invoice" description="Get one readable invoice row for each date." icon="download" />
           <div className="mb-5 grid grid-cols-2 rounded-xl bg-slate-100 p-1">
             <button type="button" onClick={() => setInvoiceMode('single')} className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${invoiceMode === 'single' ? 'bg-white text-brand-700 shadow-sm' : 'text-muted hover:text-ink'}`}>Single day</button>
             <button type="button" onClick={() => setInvoiceMode('range')} className={`rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${invoiceMode === 'range' ? 'bg-white text-brand-700 shadow-sm' : 'text-muted hover:text-ink'}`}>Date range</button>
           </div>
           {invoiceMode === 'single' ? <Field label="Invoice date"><input type="date" value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} className="input-control" /></Field> : <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2"><Field label="Start date"><input type="date" value={rangeStart} onChange={(event) => setRangeStart(event.target.value)} className="input-control" /></Field><Field label="End date"><input type="date" value={rangeEnd} onChange={(event) => setRangeEnd(event.target.value)} className="input-control" /></Field></div>}
-          <div className="mt-5 rounded-xl border border-brand-100 bg-brand-50/70 p-3.5 text-sm text-brand-800"><p className="font-semibold">Grouped product totals</p><p className="mt-1 leading-relaxed text-brand-700">Same product and unit are combined across the selected period. Each row lists the dates included.</p></div>
+          <div className="mt-5 rounded-xl border border-brand-100 bg-brand-50/70 p-3.5 text-sm text-brand-800"><p className="font-semibold">Date-wise sales summary</p><p className="mt-1 leading-relaxed text-brand-700">Each date gets one row with that day’s products, quantities, and sales total. Dates in a range stay separate.</p></div>
           <button type="button" onClick={makeInvoice} className="primary-button mt-5 w-full"><Icon name="download" className="h-4 w-4" />Download PDF invoice</button>
         </Card>
       </div>
